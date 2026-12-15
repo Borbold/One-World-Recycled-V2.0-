@@ -1,4 +1,5 @@
 local gen = require("src.general")
+local wbaseMod = require("wBase_src.wbase_module")
 
 local function safeGetGUID(obj)
     return obj and obj.getGUID()
@@ -30,7 +31,7 @@ local function rotBase()
     vBase.setRotation(rotation)
     if wpx == nil or wpx == wBase.getDescription() then
         wBase.setRotation(rotation)
-        wBase.call("SetLinks")
+        wbaseMod.SetLinks()
     end
 end
 local function ContinueUnit()
@@ -73,6 +74,7 @@ function onLoad(savedData)
     firstChangeTZone = false
     if OWEnable then Wait.time(|| ContinueUnit(), 1) end
     CONFIG = JSON.decode(gen.getConfig())
+    wbaseMod.init(self)
 end
 
 local function OWSpawnObject(_type, _pos, _rot, _scale)
@@ -140,7 +142,7 @@ local function FindNeedObjects(allObj)
     end
     if not wBase then
         logS = logS.." Missing Hub World Token."
-        WebRequest.get("https://raw.githubusercontent.com/Borbold/Fallout_System/refs/heads/main/OneWorld/WBase.lua", self, "NewWBase")
+        NewWBase()
     end
     if logS != "" then
         broadcastToAll(logS, CONFIG.UI_COLORS.YELLOW)
@@ -325,7 +327,7 @@ local function cbTObj()
     Wait.condition(
         function()
             local baseSize = wBase.getBoundsNormalized().size
-            if nl then wBase.call("MakeLink") end
+            if nl then wbaseMod.MakeLink() end
             r90 = baseSize.z > baseSize.x*1.05 and 1 or 0
             local sc = wBase.getScale()
             local limitX, limitZ = LIMIT_W, LIMIT_H
@@ -505,7 +507,7 @@ function CbImport()
     scr = scr.."\n--"..aBase.getGUID()..","..string.sub(aBase.getName(), 5)..string.sub(desc, 7)..",".."\n" aBag.setLuaScript(scr)
     iBag.setDescription("") iBag.setName("") aBase.setDescription(iBag.guid)
     getObjectFromGUID(getObjectFromGUID(currentBase).getDescription()).destruct() getObjectFromGUID(currentBase).destruct() currentBase = nil
-    broadcastToAll("Import Complete.", CONFIG.UI_COLORS.YELLOW) nl = aBase.getGUID() wBase.call("MakeLink")
+    broadcastToAll("Import Complete.", CONFIG.UI_COLORS.YELLOW) nl = aBase.getGUID() wbaseMod.MakeLink()
     aBase.unlock() aBag.putObject(aBase) aBase = nil iBag.unlock() mBag.putObject(iBag) iBag = nil
 end
 
@@ -701,12 +703,12 @@ function ButtonLink()
         linkToMap = nil
         gen.SetUIText(aBase.getName():sub(5))
         JotBase()
-        wBase.call("SetLinks")
+        wbaseMod.SetLinks()
         Wait.time(|| SetUI(), 0.1)
     else
         nl = aBase.getGUID()
     end
-    wBase.call("MakeLink")
+    wbaseMod.MakeLink()
     linkToMap = nil
 end
 
@@ -917,7 +919,7 @@ end
 function cbNABase(base)
     local selfPos = self.getPosition() + {x=-5.8*r2, y=3, z=0}
     base.setScale({0.5, 1, 0.5}) base.setName("SBx_Name of Zone")
-    base.setPosition(selfPos)
+    base.setPosition(selfPos) base.registerCollisions(false)
 end
 
 function cbNMBag(request)
@@ -943,19 +945,19 @@ local function getBaseInfoCustomTokenCreate(offset)
     return rotY, selfPos, self.getRotation(), {0.5, 1, 0.5}
 end
 
-function NewWBase(request)
+function NewWBase()
     local rotY, selfPos, selfRot, nSize = getBaseInfoCustomTokenCreate(0)
     wBase = OWSpawnObject("Custom_Token", selfPos, selfRot, nSize) wBase.setGMNotes(self.getGUID())
     wBase.setCustomObject({image = CONFIG.IMAGE_ASSETS.DEFAULT_BASE, thickness = 0.1})
-    wBase.setLuaScript(request.text) wBase.setName(CONFIG.OBJECT_NAMES.WBASE)
+    wBase.setName(CONFIG.OBJECT_NAMES.WBASE)
     baseWGUID = wBase.getGUID()
 end
 
-function NewVBase(request)
+function NewVBase()
     local rotY, selfPos, selfRot, nSize = getBaseInfoCustomTokenCreate(2)
     vBase = OWSpawnObject("Custom_Token", selfPos, selfRot, nSize) vBase.setGMNotes(self.getGUID())
     vBase.setCustomObject({image = CONFIG.IMAGE_ASSETS.DEFAULT_BASE, thickness = 0.1})
-    vBase.setLuaScript(request.text) vBase.setName(CONFIG.OBJECT_NAMES.VBASE)
+    vBase.setName(CONFIG.OBJECT_NAMES.VBASE)
     baseVGUID = vBase.getGUID()
 end
 --- Callback functions ---
@@ -966,4 +968,20 @@ end
 function toggleSpawnZone()
     toggleZoneSpawn = not toggleZoneSpawn
     Wait.time(|| SetUI(), 0.1)
+end
+
+function WBase_OnCollision(data)
+    wbaseMod.onCollisionEnter(data.reg, {collision_object = data.col})
+end
+
+function WBase_ButtonLink(player, value, id)
+    wbaseMod.ButtonLink(player, value, id)
+end
+
+function WBase_cbMLink(base)
+    wbaseMod.cbMLink(base)
+end
+
+function WBase_cbCTBase(base)
+    wbaseMod.cbCTBase(base)
 end
