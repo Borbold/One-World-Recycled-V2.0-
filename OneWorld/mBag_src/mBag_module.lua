@@ -1,60 +1,39 @@
-local gen = require("src.general")
+local gen = require("mBag_src.general")
 
-function UpdateSave()
-    self.script_state = JSON.encode({
-        ["cloneActiveBagGUID"] = cloneActiveBag and cloneActiveBag.getGUID(),
-        ["ss"] = ss, ["prs"] = prs
-    })
-end
+local mBagMod = {}
 
-function onLoad(savedData)
-    local loadedData = JSON.decode(savedData or "")
-    if loadedData then
-        prs = loadedData.prs or ""
-        ss = loadedData.ss or ""
-        cloneActiveBag = loadedData.cloneActiveBagGUID and getObjectFromGUID(loadedData.cloneActiveBagGUID)
-    end
+local activeBag, cloneActiveBag
+local CHUNK_SIZE = 10
+local chunkGen = 0
 
+function mBagMod.init()
+    cloneActiveBag = self.getVar("mBag_cloneActiveBagGUID") and getObjectFromGUID(self.getVar("mBag_cloneActiveBagGUID"))
     activeBag = nil
-    oneWorld = getObjectFromGUID(self.getGMNotes())
     if (prs and prs ~= "") or (ss and ss ~= "") then
         Wait.condition(
             function()
-                if oneWorld.getVar("tBag") then
-                    if prs ~= "" then oneWorld.setVar("prs", prs) end
-                    if ss ~= "" then oneWorld.setVar("ss", ss) end
+                if tBag then
+                    if prs ~= "" then self.setVar("prs", prs) end
+                    if ss ~= "" then self.setVar("ss", ss) end
                 else
                     prs, ss = "", ""
                 end
             end,
-            function() return oneWorld ~= nil end
+            function() return true end
         )
     end
-    Wait.condition(function() vBase = oneWorld.getVar("vBase") end, function() return oneWorld.getVar("vBase") ~= nil end)
 end
 
--- Build --
-local CHUNK_SIZE = 10
-local chunkGen = 0
-
-function CreateBagBuild(bag)
-    vBase = oneWorld.getVar("vBase")
-    bag.lock() activeBag = bag
-    cloneActiveBag = activeBag.clone()
-    cloneActiveBag.setColorTint({0.713, 0.247, 0.313, 0.2})
-    cloneActiveBag.setName("Copy build map")
-    local posSpawn = oneWorld.getVar("wBase").getPosition()
-    cloneActiveBag.setPosition({posSpawn.x, posSpawn.y - 5, posSpawn.z})
-    Build()
+function mBagMod.UpdateSave()
+    self.setVar("mBag_cloneActiveBagGUID", cloneActiveBag and cloneActiveBag.getGUID())
 end
--- Обрабатывает total элементов порциями по CHUNK_SIZE, по одной порции за кадр.
--- Новая цепочка отменяет предыдущую через chunkGen.
+
 local function runInChunks(task, total, onDone)
     if total < 1 then onDone() return end
     chunkGen = chunkGen + 1
-    local gen, index = chunkGen, 1
+    local genL, index = chunkGen, 1
     local function step()
-        if gen ~= chunkGen then return end
+        if genL ~= chunkGen then return end
         local last = math.min(index + CHUNK_SIZE - 1, total)
         while index <= last do
             task(index)
@@ -69,17 +48,28 @@ local function runInChunks(task, total, onDone)
     step()
 end
 
+function mBagMod.CreateBagBuild(bag)
+    bag.lock() activeBag = bag
+    cloneActiveBag = activeBag.clone()
+    cloneActiveBag.setColorTint({0.713, 0.247, 0.313, 0.2})
+    cloneActiveBag.setName("Copy build map")
+    local posSpawn = wBase.getPosition()
+    cloneActiveBag.setPosition({posSpawn.x, posSpawn.y - 5, posSpawn.z})
+    mBagMod.Build()
+end
+
 local function EndBuild()
-    oneWorld.setVar("prs", prs)
-    oneWorld.setVar("ss", ss)
+    self.setVar("prs", prs)
+    self.setVar("ss", ss)
     broadcastToAll("Finished Building.", {0.943, 0.745, 0.14})
     if activeBag then
         activeBag.destruct()
         activeBag = nil
     end
-    UpdateSave()
-    Wait.time(|| oneWorld.call("SetUI"), 0.1)
+    mBagMod.UpdateSave()
+    Wait.time(|| SetUI(), 0.1)
 end
+
 local function PutObjectsBuild(objectsString, index)
     local objectWords = gen.parseStringInWords({pString=objectsString[index],rStr="[^,]+"})
     local t = {
@@ -90,12 +80,13 @@ local function PutObjectsBuild(objectsString, index)
     } activeBag.takeObject(t).setLock(objectWords[8] == "1")
     return index + 1
 end
-function Build()
-    prs = oneWorld.getVar("aBase").getLuaScript()
+
+function mBagMod.Build()
+    prs = aBase.getLuaScript()
     if prs == "" or #activeBag.getObjects() == 0 then EndBuild() return end
     ss = ""
     local objectsString = gen.parseStringInWords({pString=prs, rStr="[^\n]+"})
-    if(oneWorld.getVar("toggleMapBuild")) then
+    if(toggleMapBuild) then
         runInChunks(
             function(i) PutObjectsBuild(objectsString, i) end,
             #objectsString,
@@ -113,34 +104,33 @@ function Build()
         )
     end
 end
-function UnderPack(obj)
+
+function mBagMod.UnderPack(obj)
     ss = ss..obj.guid..","
     if(obj.hasTag("noInteract")) then obj.interactable = false else obj.interactable = true end
 end
-----------
 
--- Clear --
 local function EndClear()
-    self.putObject(cloneActiveBag) cloneActiveBag = nil
-    oneWorld.call("JotBase")
-    prs = "" oneWorld.setVar("prs", "")
-    ss = "" oneWorld.setVar("ss", ss)
+    mBag.putObject(cloneActiveBag) cloneActiveBag = nil
+    JotBase()
+    prs = "" self.setVar("prs", "")
+    ss = "" self.setVar("ss", ss)
     broadcastToAll("Clearing Complete.", {0.943, 0.745, 0.14})
     Wait.condition(
-        function() oneWorld.call("SetUI") end,
+        function() SetUI() end,
         function() return not tBag end
     )
-    UpdateSave()
+    mBagMod.UpdateSave()
 end
-function DoClear()
-    ss = oneWorld.getVar("ss")
-    oneWorld.getVar("aBase").setDescription(cloneActiveBag.getGUID())
+
+function mBagMod.DoClear()
+    aBase.setDescription(cloneActiveBag.getGUID())
     local packGUID = gen.parseStringInWords({pString=ss, rStr="[^,]+"})
     local function clearOne(i)
         local obj = getObjectFromGUID(packGUID[i])
         if obj then obj.destruct() end
     end
-    if(oneWorld.getVar("toggleMapBuild")) then
+    if(toggleMapBuild) then
         runInChunks(clearOne, #packGUID, function() Wait.time(|| EndClear(), 0.2) end)
     else
         local index = 1
@@ -155,41 +145,38 @@ function DoClear()
         )
     end
 end
--- Clear --
 
--- Pack --
-local function EndPack(mBag)
-    self.putObject(mBag)
-    oneWorld.call("JotBase")
-    oneWorld.call("StowBase") oneWorld.call("NoBase")
-    Wait.time(|| vBase.call("SetUIText"), 0.1)
-    oneWorld.setVar("prs", "")
-    ss = "" oneWorld.setVar("ss", ss)
+local function EndPack(spawnedBag)
+    mBag.putObject(spawnedBag)
+    JotBase()
+    StowBase() NoBase()
+    Wait.time(|| gen.SetUIText(), 0.1)
+    self.setVar("prs", "")
+    ss = "" self.setVar("ss", ss)
     broadcastToAll("Packing Complete.", {0.943, 0.745, 0.14})
     Wait.condition(
-        function() oneWorld.call("SetUI") end,
+        function() SetUI() end,
         function() return not tBag end
     )
     if(cloneActiveBag) then cloneActiveBag.destruct() cloneActiveBag = nil end
 end
-function DoPack(mBag)
-    if not vBase or vBase == null then vBase = oneWorld.getVar("vBase") end
-    ss = oneWorld.getVar("ss")
-    oneWorld.getVar("aBase").setDescription(mBag.getGUID())
+
+function mBagMod.DoPack(spawnedBag)
+    aBase.setDescription(spawnedBag.getGUID())
     local packGUID = gen.parseStringInWords({pString=ss, rStr="[^,]+"})
     local function packOne(i)
         local obj = getObjectFromGUID(packGUID[i])
         if obj then
-            mBag.putObject(obj)
+            spawnedBag.putObject(obj)
             ss = ss.gsub(packGUID[i], "", 1)
         end
     end
-    if(oneWorld.getVar("toggleMapBuild")) then
-        runInChunks(packOne, #packGUID, function() Wait.time(|| EndPack(mBag), 0.2) end)
+    if(toggleMapBuild) then
+        runInChunks(packOne, #packGUID, function() Wait.time(|| EndPack(spawnedBag), 0.2) end)
     else
         local index = 1
         Wait.condition(
-            function() Wait.time(|| EndPack(mBag), 0.2) end,
+            function() Wait.time(|| EndPack(spawnedBag), 0.2) end,
             function()
                 if index > #packGUID then return true end
                 packOne(index)
@@ -199,23 +186,21 @@ function DoPack(mBag)
         )
     end
 end
-----------
 
--- Export --
-function Export(bag)
-    local eBase = oneWorld.getVar("aBase").clone({position = {-7, -23, -4}})
+function mBagMod.Export(bag)
+    local eBase = aBase.clone({position = {-7, -23, -4}})
     bag.setName("OW"..string.sub(eBase.getName(), 3))
     local index = 1
     Wait.condition(function()
-        local wSize = oneWorld.getVar("wBase").getScale()
-        local vSize = oneWorld.getVar("vBase").getScale()
+        local wSize = wBase.getScale()
+        local vSize = vBase.getScale()
         local baseInfo = string.format(
             "%s,{%.2f;1.0;%.2f},{%.2f;1.0;%.2f},%d,%d,2,%d",
-            eBase.getGUID(), wSize[1], wSize[3], vSize[1], vSize[3], oneWorld.getVar("r1"), oneWorld.getVar("r3"), oneWorld.getVar("r90")
+            eBase.getGUID(), wSize[1], wSize[3], vSize[1], vSize[3], r1, r3, r90
         )
         bag.setDescription(baseInfo) eBase.setDescription(bag.getGUID()) bag.putObject(eBase)
-        oneWorld.setVar("iBag", nil)
-        Wait.time(|| oneWorld.call("SetUI"), 0.1)
+        iBag = nil
+        Wait.time(|| SetUI(), 0.1)
     end,
     function()
         local objectsString, objectGUID = gen.parseStringInWords({pString=eBase.getLuaScript(),rStr="[^\n]+"}), ""
@@ -228,11 +213,8 @@ function Export(bag)
         return index > #objectsString
     end)
 end
-----------
 
--- Import --
-function PreImport(obj)
-    local currentBase = oneWorld.getVar("currentBase")
+function mBagMod.PreImport(obj)
     if currentBase then
         local prefix = string.sub(currentBase, 1, 2)
         if prefix == "i_" or prefix == "c_" then
@@ -250,13 +232,15 @@ function PreImport(obj)
     local nBag = getObjectFromGUID(obj.getDescription()).clone(t)
     nBag.setPosition({3, -39, -7})
     nBag.lock()
-    oneWorld.setVar("iBag", nBag)
-    Wait.time(|| DoImport(obj.getGUID()), 0.2)
+    iBag = nBag
+    Wait.time(|| mBagMod.DoImport(obj.getGUID()), 0.2)
 end
-function DoImport(currentGUID)
+
+function mBagMod.DoImport(currentGUID)
     local t = {position = {0, -3, 0}}
-    oneWorld.setVar("aBase", getObjectFromGUID(currentGUID).clone(t))
-    oneWorld.setVar("currentBase", currentGUID)
-    Wait.time(|| oneWorld.call("CbImport"), 0.2)
+    aBase = getObjectFromGUID(currentGUID).clone(t)
+    currentBase = currentGUID
+    Wait.time(|| CbImport(), 0.2)
 end
-----------
+
+return mBagMod

@@ -1,23 +1,23 @@
 <Defaults>
-    <Button font='Fonts/Allods' resizeTextForBestFit='True' resizeTextMaxSize='120' resizeTextMinSize='10'
+    <Button font='Fonts/Allods' resizeTextForBestFit='True' resizeTextMaxSize='32' resizeTextMinSize='16' fontSize='16'
         textColor='#ffffff' color='#ffffff00' textAlignment='MiddleCenter' fontStyle='Bold'
-        tooltipFont='Fonts/Allods' tooltipFontSize='20' tooltipPosition='Above' />
-    <InputField font='Fonts/Allods' resizeTextForBestFit='True' resizeTextMaxSize='30' resizeTextMinSize='10'
+        tooltipFont='Fonts/Allods' tooltipFontSize='15' tooltipPosition='Above' />
+    <InputField font='Fonts/Allods' resizeTextForBestFit='True' resizeTextMaxSize='32' resizeTextMinSize='24' fontSize='24'
         textColor='#ffffff' color='#1f1f1ff1' textAlignment='MiddleCenter' image='uiBackButton'
-        tooltipFont='Fonts/Allods' tooltipFontSize='20' tooltipPosition='Above' characterValidation='Decimal' />
-    <Text font='Fonts/Allods' resizeTextForBestFit='True' resizeTextMaxSize='120' resizeTextMinSize='10'
+        tooltipFont='Fonts/Allods' tooltipFontSize='15' tooltipPosition='Above' characterValidation='Decimal' />
+    <Text font='Fonts/Allods' resizeTextForBestFit='True' resizeTextMaxSize='64' resizeTextMinSize='32' fontSize='32'
         color='#ffffff'
-        tooltipFont='Fonts/Allods' tooltipFontSize='20' tooltipPosition='Above'/>
+        tooltipFont='Fonts/Allods' tooltipFontSize='15' tooltipPosition='Above'/>
     <Cell dontUseTableCellBackground='true' />
-    <Panel position='0 0 -6' scale='0.5 0.5 0.5' rotation='0 0 90' />
+    <Panel position='0 0 -9' scale='0.5 0.5 0.5' rotation='0 0 90' />
     
-    <Button class='workButton' textColor='Black' color='White' image='uiBackButton' />
+    <Button class='workButton' textColor='Black' color='White' image='uiBackButton' resizeTextMaxSize='32' />
     <Button class='editMenuButton' textColor='Black' color='White' image='uiBackButton' resizeTextMaxSize='80' />
 </Defaults>
 
 <Panel id='backImage' width='652' height='860' image='uiBackground' raycastTarget='false'>
     <Button id='b1' class='workButton' offsetXY='370 -400' width='80' height='50' text='Init' onClick='EnableOneWorld' />
-    <Button id='mTxt' width='680' height='140' offsetXY='260 -60' rotation='0 0 -90' text='One World' onClick='SelectMap' />
+    <Button id='mTxt' width='680' height='140' offsetXY='260 -60' rotation='0 0 -90' fontSize='64' resizeTextMaxSize='86' text='One World' onClick='SelectMap' />
 </Panel>
 
 <Panel id='mainPanel' active='false' raycastTarget='false'>
