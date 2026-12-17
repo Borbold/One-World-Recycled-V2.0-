@@ -1,5 +1,10 @@
 local general = {}
 
+local function asset(i)
+    local a = self.UI.getCustomAssets()
+    return a and a[i] and a[i].url or ""
+end
+
 function general.getConfig()
     return JSON.encode({
         OBJECT_NAMES = {
@@ -24,9 +29,9 @@ function general.getConfig()
             WBASE_OFFSET_Z_FACTOR = 0.77
         },
         IMAGE_ASSETS = {
-            DEFAULT_BASE = self.UI.getCustomAssets()[4].url,
-            NEW_MAP_TOKEN = self.UI.getCustomAssets()[7].url,
-            UI_LINK = self.UI.getCustomAssets()[6].url
+            DEFAULT_BASE = asset(4),
+            NEW_MAP_TOKEN = asset(7),
+            UI_LINK = asset(6)
         }
     })
 end

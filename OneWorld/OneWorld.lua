@@ -83,20 +83,6 @@ CONFIG = {}
 ---@type any
 _ = nil
 
--- Global wrappers for external .call() and TTS callbacks
-function UpdateSave() coreOps.UpdateSave() end
-function TogleEnable() coreOps.TogleEnable() end
-function reStart(what) coreOps.reStart(what) end
-function SetUI() coreOps.SetUI() end
-function JotBase(wScaleBase, vScaleBase) coreOps.JotBase(wScaleBase, vScaleBase) end
-function NoBase() coreOps.NoBase() end
-function GetBase(bGuid) coreOps.GetBase(bGuid) end
-function cbGetBase(base) coreOps.cbGetBase(base) end
-function isPVw() return coreOps.isPVw() end
-function ParceData(bGuid) return coreOps.ParceData(bGuid) end
-function PutBase(guid) coreOps.PutBase(guid) end
-function CbImport() coreOps.CbImport() end
-
 function onLoad(savedData)
     local loadedData = JSON.decode((savedData and savedData ~= "") and savedData or "{}")
     baseVGUID =         loadedData and loadedData.baseVGUID or ""
@@ -116,7 +102,10 @@ function onLoad(savedData)
     if wBase then aBase = getObjectFromGUID(wBase.getDescription()) end
 
     r1, r2, r3, r90 = 0, 0, 0, 0
-    lnk, ss, prs = "", "", ""
+    lnk = ""
+    ss = loadedData and loadedData.ss or ""
+    prs = loadedData and loadedData.prs or ""
+    mBag_cloneActiveBagGUID = loadedData and loadedData.cloneBagGUID or nil
     sizeVPlate, sizeWPlate = 25, 1.85
     wpx, pxy, nl, linkToMap, activeEdit = nil, nil, nil, nil, nil
     treeMap = {}
@@ -128,15 +117,29 @@ function onLoad(savedData)
     mBagMod.init()
 end
 
+-- ── RPC → core_ops ──
+-- Обёртки нужны: core_ops регистрирует string-callback'и на self, а MBag/VBase/WBase
+-- дергают часть этих имён через call(). Без глобалов на этом объекте они не найдутся.
+function UpdateSave() coreOps.UpdateSave() end
+function SetUI() coreOps.SetUI() end
+function reStart(what) coreOps.reStart(what) end
+function TogleEnable() coreOps.TogleEnable() end
+function InitUnit(allObj) return coreOps.InitUnit(allObj) end
+function ParceData(guid) return coreOps.ParceData(guid) end
+function JotBase(wScaleBase, vScaleBase) coreOps.JotBase(wScaleBase, vScaleBase) end
+function NoBase() coreOps.NoBase() end
+function GetBase(guid) coreOps.GetBase(guid) end
+function cbGetBase(base) coreOps.cbGetBase(base) end
+function cbTObj() coreOps.cbTObj() end
+function PutBase(guid) coreOps.PutBase(guid) end
+function CbImport() coreOps.CbImport() end
+function isPVw() return coreOps.isPVw() end
+
 function ClearSet(keepBase, delete)
     ButtonPack(delete, nil, nil, keepBase)
 end
 
-function ClearNoInteract()
-    baseOps.ClearNoInteract()
-end
-
---- Buttons ---
+-- ===================== BUTOANE =====================
 function EnableOneWorld(_, _, id)
     if(aBag == null) then aBag = nil end
     if(mBag == null) then mBag = nil end
@@ -151,27 +154,28 @@ function EnableOneWorld(_, _, id)
             rotation = self.getRotation(), scale = self.getBoundsNormalized().size + {x=0, y=3, z=0}
         })
         Wait.condition(function()
-            if(coreOps.InitUnit(locZone.getObjects())) then
-                Wait.time(function() coreOps.TogleEnable() end, 0.2)
+            if(InitUnit(locZone.getObjects())) then
+                Wait.time(function() TogleEnable() end, 0.2)
             end
             locZone.destruct()
         end, function() return #locZone.getObjects() > 0 end,
         1, function()
-            if(coreOps.InitUnit(getAllObjects())) then
-                Wait.time(function() coreOps.TogleEnable() end, 0.2)
+            if(InitUnit(getAllObjects())) then
+                Wait.time(function() TogleEnable() end, 0.2)
             end
             locZone.destruct()
         end)
     else
-        coreOps.TogleEnable()
+        TogleEnable()
     end
 end
 
 function SelectMap()
     if mapIsBuild then broadcastToAll("Pack or Clear map", {0.94, 0.65, 0.02}) return end
     if activeEdit then EditMode() return end
-    if not vBaseOn or not aBase then return end
-    if linkToMap then coreOps.GetBase(linkToMap) linkToMap = nil Wait.time(function() coreOps.SetUI() end, 0.1) return end
+    if not vBaseOn then broadcastToAll("Press Init first.", CONFIG.UI_COLORS.YELLOW) return end
+    if not aBase then broadcastToAll("No map loaded. Use Next/Last or See all.", CONFIG.UI_COLORS.YELLOW) return end
+    if linkToMap then GetBase(linkToMap) linkToMap = nil Wait.time(function() SetUI() end, 0.1) return end
 
     local idx = treeMap[-1]
     if idx == nil then
@@ -181,12 +185,12 @@ function SelectMap()
     if idx ~= treeMap[0] then
         local guid = treeMap[idx]
         if guid then
-            coreOps.GetBase(guid)
+            GetBase(guid)
         else
             broadcastToAll("Invalid map entry", CONFIG.UI_COLORS.YELLOW)
         end
     end
-    if treeMap[-1] ~= treeMap[0] then coreOps.GetBase(treeMap[treeMap[-1]]) end
+    if treeMap[-1] ~= treeMap[0] then GetBase(treeMap[treeMap[-1]]) end
 end
 
 function EditMenu(_, _, id)
@@ -199,15 +203,8 @@ function EditMenu(_, _, id)
     end
 end
 
-function ButtonVert()
-    if coreOps.isPVw() then return end
-    if aBase then r3 = 180 - r3 baseOps.rotBase() coreOps.JotBase() end
-end
-
-function ButtonHorz()
-    if coreOps.isPVw() then return end
-    if aBase then r1 = 180 - r1 baseOps.rotBase() coreOps.JotBase() end
-end
+function ButtonVert() if isPVw() then return end if aBase then r3 = 180 - r3 baseOps.rotBase() JotBase() end end
+function ButtonHorz() if isPVw() then return end if aBase then r1 = 180 - r1 baseOps.rotBase() JotBase() end end
 
 function SettingSizeBase()
     self.UI.setAttribute("settingSizes", "active",
@@ -229,9 +226,9 @@ function ButtonParent()
     else
         if wpx then
             v.image = aBase.getCustomObject().image
-            _, _, _, r1, r3, pxy, r90, lnk = coreOps.ParceData(aBase.getGUID())
+            _, _, _, r1, r3, pxy, r90, lnk = ParceData(aBase.getGUID())
             pxy, wpx = nil, nil
-            gen.SetUIText() wBase.setCustomObject(v) wBase.reload() coreOps.cbTObj()
+            gen.SetUIText() wBase.setCustomObject(v) wBase.reload() cbTObj()
         else
             if tBag then
                 broadcastToAll("Pack or Clear Zone to Enter Parent View.", CONFIG.UI_COLORS.YELLOW)
@@ -243,23 +240,23 @@ function ButtonParent()
         end
     end
     if f then
-        coreOps.JotBase() vBase.setCustomObject(v) vBase.reload() coreOps.cbTObj()
+        JotBase() vBase.setCustomObject(v) vBase.reload() cbTObj()
     end
     broadcastToAll(logInfo, CONFIG.UI_COLORS.GREEN)
-    coreOps.SetUI()
+    SetUI()
 end
 
 function ButtonHome()
     if(activeEdit) then return end
     if wpx then
-        wpx = nil coreOps.GetBase(treeMap[1])
+        wpx = nil GetBase(treeMap[1])
         return
     end
     if not vBaseOn then return end
-    linkToMap = nil Wait.time(function() coreOps.SetUI() end, 0.1)
+    linkToMap = nil Wait.time(function() SetUI() end, 0.1)
     if treeMap[0] < 2 or not aBase then
         if treeMap[1] then
-            coreOps.GetBase(treeMap[1])
+            GetBase(treeMap[1])
         end
         return
     end
@@ -269,19 +266,21 @@ end
 
 function ButtonBack()
     if activeEdit then return end
-    if wpx then wpx = nil coreOps.GetBase(treeMap[1]) return end
+    if wpx then wpx = nil GetBase(treeMap[1]) return end
     if not vBaseOn then return end
-    linkToMap = nil Wait.time(function() coreOps.SetUI() end, 0.1)
+    linkToMap = nil Wait.time(function() SetUI() end, 0.1)
     if treeMap[0] < 3 then ButtonHome() return end
-    if not aBase then coreOps.GetBase(treeMap[treeMap[0]]) return end
+    if not aBase then GetBase(treeMap[treeMap[0]]) return end
     treeMap[-1] = treeMap[-1] - 1
     baseOps.mvPoint()
 end
 
 function ButtonBuild()
     if activeEdit then return end
-    if currentBase then if string.sub(currentBase, 1, 3) == "xv." then newCode() return end end
-    if not vBaseOn or not aBase or not tZone or not mBag then return end
+    if not vBaseOn or not aBase or not tZone or not mBag then
+        broadcastToAll("Load a map first.", CONFIG.UI_COLORS.YELLOW)
+        return
+    end
     if aBase.getDescription() == "" then return end
     if ss ~= "" or prs ~= "" then
         broadcastToAll("The Current Zone is Busy...", CONFIG.UI_COLORS.YELLOW)
@@ -306,8 +305,12 @@ function ButtonBuild()
     coreOps.UpdateSave()
 end
 
+function ClearNoInteract()
+    baseOps.ClearNoInteract()
+end
+
 function ButtonLink()
-    if coreOps.isPVw() then return end
+    if isPVw() then return end
     if not vBaseOn or not aBase then return end
     if linkToMap and treeMap[-1] == treeMap[0] and string.sub(aBase.getName(), 5) ~= self.UI.getAttribute("mTxt", "text") then
         local tLnk = {}
@@ -317,9 +320,9 @@ function ButtonLink()
         nl = linkToMap
         linkToMap = nil
         gen.SetUIText(aBase.getName():sub(5))
-        coreOps.JotBase()
+        JotBase()
         wbaseMod.SetLinks()
-        Wait.time(function() coreOps.SetUI() end, 0.1)
+        Wait.time(function() SetUI() end, 0.1)
     else
         nl = aBase.getGUID()
     end
@@ -328,7 +331,7 @@ function ButtonLink()
 end
 
 function ButtonPack(player, _, _, keepBase)
-    if coreOps.isPVw() then return end
+    if isPVw() then return end
     if not vBaseOn or not aBase or not tZone then return end
 
     local preLoad = ""
@@ -367,7 +370,7 @@ function ButtonPack(player, _, _, keepBase)
 end
 
 function ButtonDelete()
-    if coreOps.isPVw() then return end
+    if isPVw() then return end
     if not vBaseOn or not aBase or not aBag then return end
     if aBase.getLuaScript() ~= "" and not tBag then broadcastToAll("Deploy Zone to Delete.", CONFIG.UI_COLORS.YELLOW) return end
     if tBag then
@@ -399,13 +402,13 @@ function ButtonDelete()
         end
         aBag.setLuaScript(newS)
         aBase.destruct()
-        coreOps.NoBase()
+        NoBase()
     end
-    Wait.time(function() gen.SetUIText() coreOps.SetUI() end, 0.1)
+    Wait.time(function() gen.SetUIText() SetUI() end, 0.1)
 end
 
 function ButtonCopy()
-    if(coreOps.isPVw()) then return end
+    if(isPVw()) then return end
     if(not vBaseOn or not aBase) then return end
     aBase = aBase.clone({position = {6, -28, 6}})
     broadcastToAll("...Copy Complete.", CONFIG.UI_COLORS.YELLOW)
@@ -414,11 +417,11 @@ function ButtonCopy()
     aBase.setPosition(selfPos) aBase.setLuaScript("") aBase.setDescription("")
     aBase.setName("SBx_Copy_"..string.sub(aBase.getName(), 5))
     aBase.unlock() gen.SetUIText()
-    Wait.time(function() coreOps.SetUI() end, 0.1)
+    Wait.time(function() SetUI() end, 0.1)
 end
 
 function EditMode()
-    if coreOps.isPVw() then return end
+    if isPVw() then return end
     if not vBaseOn or not wBase or wBase.getDescription() == "" then return end
     aBase = getObjectFromGUID(wBase.getDescription())
     if not aBase then return end
@@ -432,9 +435,9 @@ function EditMode()
         aBase.interactable = true aBase.unlock() aBase.setRotation({0, 0, 0})
         aBase.setPosition(selfPos)
     else
-        coreOps.JotBase() StowBase() coreOps.NoBase() activeEdit = nil
+        JotBase() StowBase() NoBase() activeEdit = nil
         broadcastToAll("Packing Base...", CONFIG.UI_COLORS.YELLOW)
-        Wait.time(function() gen.SetUIText() coreOps.SetUI() end, 0.1)
+        Wait.time(function() gen.SetUIText() SetUI() end, 0.1)
     end
 end
 
@@ -446,7 +449,7 @@ function StowBase()
 end
 
 function ButtonExport()
-    if coreOps.isPVw() then return end
+    if isPVw() then return end
     if not vBaseOn or not aBase then return end
     if not tBag then broadcastToAll("Deploy Zone to Export.", CONFIG.UI_COLORS.YELLOW) return end
     broadcastToAll("Bagging Export...", CONFIG.UI_COLORS.YELLOW)
@@ -491,7 +494,7 @@ function TMBaseSize()
     self.UI.setAttribute(id.."Z", "text", zInp)
     Wait.time(function()
         local strScale = string.format("{%s;1;%s}", self.UI.getAttribute(id.."X", "text"), self.UI.getAttribute(id.."Z", "text"))
-        coreOps.JotBase(nil, strScale)
+        JotBase(nil, strScale)
         broadcastToAll("{en}Update the base to confirm the changes{ru}Обновите базу для подтверждения изменений", CONFIG.UI_COLORS.YELLOW)
         self.UI.setAttribute("b1", "text", "UPD")
         coreOps.UpdateSave()
@@ -500,29 +503,29 @@ end
 
 function toggleLiftObjects()
     isLiftObjects = not isLiftObjects
-    coreOps.SetUI()
+    SetUI()
 end
 
 function toggleSizeMap()
     isStandartSize = not isStandartSize
-    coreOps.SetUI()
+    SetUI()
 end
-
+--- Buttons ---
 --- Input ---
 function ChangeSettingSize(player, input, id)
     self.UI.setAttribute(id, "text", input)
     id = id:sub(1, #id - 1)
     Wait.time(function()
         local strScale = string.format("{%s;1;%s}", self.UI.getAttribute(id.."X", "text"), self.UI.getAttribute(id.."Z", "text"))
-        if(id:find("wBase")) then coreOps.JotBase(strScale) end
-        if(id:find("vBase")) then coreOps.JotBase(nil, strScale) end
+        if(id:find("wBase")) then JotBase(strScale) end
+        if(id:find("vBase")) then JotBase(nil, strScale) end
         broadcastToAll("{en}Update the base to confirm the changes{ru}Обновите базу для подтверждения изменений", CONFIG.UI_COLORS.YELLOW)
         self.UI.setAttribute("b1", "text", "UPD")
         coreOps.UpdateSave()
     end, 0.1)
 end
-
---- Callback functions ---
+--- Input ---
+-- ===================== CALLBACK-URI =====================
 function cbNABase(base)
     if not base then return end
     local selfPos = self.getPosition() + {x=-5.8*r2, y=3, z=0}
@@ -555,6 +558,7 @@ function NewWBase()
     wBase.setCustomObject({image = CONFIG.IMAGE_ASSETS.DEFAULT_BASE, thickness = 0.1})
     wBase.setName(CONFIG.OBJECT_NAMES.WBASE)
     baseWGUID = wBase.getGUID()
+    wbaseMod.attachScript(wBase)
 end
 
 function NewVBase()
@@ -565,15 +569,15 @@ function NewVBase()
     vBase.setName(CONFIG.OBJECT_NAMES.VBASE)
     baseVGUID = vBase.getGUID()
 end
-
+--- Callback functions ---
 function toggleBuildMap()
     toggleMapBuild = not toggleMapBuild
-    Wait.time(function() coreOps.SetUI() end, 0.1)
+    Wait.time(function() SetUI() end, 0.1)
 end
 
 function toggleSpawnZone()
     toggleZoneSpawn = not toggleZoneSpawn
-    Wait.time(function() coreOps.SetUI() end, 0.1)
+    Wait.time(function() SetUI() end, 0.1)
 end
 
 function WBase_OnCollision(data)

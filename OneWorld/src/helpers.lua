@@ -34,6 +34,7 @@ function helpers.CheckInteractable()
         local getObj = getObjectFromGUID(word)
         if getObj and not getObj.interactable then return true end
     end
+    return false
 end
 
 function helpers.RollBack(guid)

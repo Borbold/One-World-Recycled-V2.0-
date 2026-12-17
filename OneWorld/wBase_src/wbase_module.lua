@@ -1,3 +1,5 @@
+-- wBase_module: coliziuni pe placa mica (wBase), import de harti si linkuri.
+-- [SIGUR] "OWx_" = sac exportat; "SBx_" = token baza noua; "SET_" = set de import.
 local M = {}
 
 local gen = require("wBase_src.general")
@@ -7,6 +9,22 @@ local hub = nil
 
 function M.init(hubObj)
     hub = hubObj
+end
+
+-- Pune pe wBase un script care trimite coliziunile direct la hub (fara Global)
+function M.attachScript(wb)
+    if not wb or not hub then return end
+    local src = string.format([[
+function onCollisionEnter(info)
+    local hub = getObjectFromGUID("%s")
+    if hub and info and info.collision_object then
+        hub.call("WBase_OnCollision", {reg = self, col = info.collision_object})
+    end
+end
+]], hub.getGUID())
+    if wb.getLuaScript() ~= src then
+        wb.setLuaScript(src)
+    end
 end
 
 local function parseLinks()
@@ -145,7 +163,7 @@ function M.cbCTBase(base)
     hub.setVar("currentBase", "c_" .. collisionObj.getGUID())
     collisionObj.setDescription(base.getGUID())
     base.setName("SBx_" .. string.sub(collisionObj.getName(), 5))
-    hub.getVar("mBag").call("PreImport", base)
+    hub.call("PreImport", base)
 end
 
 local function DoImport()
@@ -159,14 +177,14 @@ local function DoImport()
         for _, v in ipairs(collisionObj.getObjects()) do
             if v.name:find("SBx_") then
                 hub.setVar("currentBase", "i_" .. collisionObj.getGUID())
-                collisionObj.setDescription(v.getGUID())
+                collisionObj.setDescription(v.guid)
                 break
             end
         end
         if collisionObj.getDescription() == "" then
             broadcastToAll("Creating Hidden Base...", {0.943, 0.745, 0.14})
-            spawnObject({position = {-10, -45, 0}, callback_owner = hub, callback = "WBase_cbCTBase"})
-                .setCustomObject({image = CONFIG.IMAGE_ASSETS.UI_LINK, thickness = 0.1, type = "Custom_Token"})
+            spawnObject({type = "Custom_Token", position = {-10, -45, 0}, callback_owner = hub, callback = "WBase_cbCTBase"})
+                .setCustomObject({image = CONFIG.IMAGE_ASSETS.UI_LINK, thickness = 0.1})
             return
         end
     end
@@ -175,7 +193,7 @@ local function DoImport()
         position = {-10, -45, 0},
         guid = string.sub(collisionObj.getDescription(), 1, 6),
         callback = "PreImport",
-        callback_owner = hub.getVar("mBag"),
+        callback_owner = hub,
         smooth = false
     })
 end
@@ -189,7 +207,7 @@ function M.onCollisionEnter(registered_object, info)
     local g = string.sub(collisionObj.getName(), 1, 4)
     if wBase.getDescription() == "" and g == "SBx_" and collisionObj.name == "Custom_Token" then
         NewBase()
-    elseif wBase.getDescription() == "" and g == "OWx_" and collisionObj.name == "Bag" then
+    elseif wBase.getDescription() == "" and (g == "OWx_" or g == "SET_") and collisionObj.name == "Bag" then
         DoImport()
     elseif wBase.getDescription() ~= "" and collisionObj.getCustomObject().image == CONFIG.IMAGE_ASSETS.UI_LINK then
         AddLink()

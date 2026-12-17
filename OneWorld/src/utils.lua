@@ -29,8 +29,9 @@ function utils.shouldPackItem(item, config)
         unpackable = {Table = true, Table_Custom = true}
         for _, n in ipairs(config.NO_PACK_NAMES or {}) do unpackable[n] = true end
     end
+    if not config then return true end
     local isNotVBase = item.getName() ~= config.OBJECT_NAMES.VBASE
-    local isNotSpecialType = not string.find("FogOfWarTrigger@ScriptingTrigger@3DText", item.name)
+    local isNotSpecialType = not string.find("FogOfWarTrigger@ScriptingTrigger@3DText", item.name, 1, true)
     local isNotTaggedNoPack = not item.hasTag("noPack")
     return isNotVBase and isNotSpecialType and isNotTaggedNoPack and not (unpackable and unpackable[item.name])
 end

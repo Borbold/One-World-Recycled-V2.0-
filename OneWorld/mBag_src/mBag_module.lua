@@ -1,4 +1,5 @@
 local gen = require("mBag_src.general")
+local mainGen = require("src.general")
 
 local mBagMod = {}
 
@@ -77,7 +78,9 @@ local function PutObjectsBuild(objectsString, index)
         position = {x=tonumber(objectWords[2]), y=tonumber(objectWords[3]), z=tonumber(objectWords[4])},
         rotation = {x=tonumber(objectWords[5]), y=tonumber(objectWords[6]), z=tonumber(objectWords[7])},
         callback = "UnderPack", callback_owner = self, smooth = false
-    } activeBag.takeObject(t).setLock(objectWords[8] == "1")
+    }
+    local taken = activeBag.takeObject(t)
+    if taken then taken.setLock(objectWords[8] == "1") end
     return index + 1
 end
 
@@ -86,6 +89,7 @@ function mBagMod.Build()
     if prs == "" or #activeBag.getObjects() == 0 then EndBuild() return end
     ss = ""
     local objectsString = gen.parseStringInWords({pString=prs, rStr="[^\n]+"})
+    if #objectsString == 0 then EndBuild() return end
     if(toggleMapBuild) then
         runInChunks(
             function(i) PutObjectsBuild(objectsString, i) end,
@@ -124,6 +128,10 @@ local function EndClear()
 end
 
 function mBagMod.DoClear()
+    if not cloneActiveBag then
+        broadcastToAll("Clear failed: build copy missing. Use Pack instead.", {0.943, 0.745, 0.14})
+        return
+    end
     aBase.setDescription(cloneActiveBag.getGUID())
     local packGUID = gen.parseStringInWords({pString=ss, rStr="[^,]+"})
     local function clearOne(i)
@@ -150,7 +158,7 @@ local function EndPack(spawnedBag)
     mBag.putObject(spawnedBag)
     JotBase()
     StowBase() NoBase()
-    Wait.time(|| gen.SetUIText(), 0.1)
+    Wait.time(|| mainGen.SetUIText(), 0.1)
     self.setVar("prs", "")
     ss = "" self.setVar("ss", ss)
     broadcastToAll("Packing Complete.", {0.943, 0.745, 0.14})
@@ -168,7 +176,7 @@ function mBagMod.DoPack(spawnedBag)
         local obj = getObjectFromGUID(packGUID[i])
         if obj then
             spawnedBag.putObject(obj)
-            ss = ss.gsub(packGUID[i], "", 1)
+            ss = (ss:gsub(packGUID[i], "", 1))
         end
     end
     if(toggleMapBuild) then
@@ -204,6 +212,7 @@ function mBagMod.Export(bag)
     end,
     function()
         local objectsString, objectGUID = gen.parseStringInWords({pString=eBase.getLuaScript(),rStr="[^\n]+"}), ""
+        if #objectsString == 0 or not objectsString[index] then return true end
         for w in objectsString[index]:gmatch("[^,]+") do
             objectGUID = w:sub(3)
             break
@@ -220,7 +229,8 @@ function mBagMod.PreImport(obj)
         if prefix == "i_" or prefix == "c_" then
             local newGuid = string.sub(currentBase, 3)
             obj.setDescription(newGuid)
-            local src = getObjectFromGUID(newGuid).getLuaScript()
+            local srcObj = getObjectFromGUID(newGuid)
+            local src = srcObj and srcObj.getLuaScript() or ""
             if string.sub(src, -2) ~= "\r\n" then
                 src = src .. "\r\n"
             end
@@ -229,7 +239,12 @@ function mBagMod.PreImport(obj)
     end
     obj.lock()
     local t = {position = {3, -29, -7}}
-    local nBag = getObjectFromGUID(obj.getDescription()).clone(t)
+    local srcBag = getObjectFromGUID(obj.getDescription())
+    if not srcBag then
+        broadcastToAll("Import failed: source bag not found.", {0.943, 0.745, 0.14})
+        return
+    end
+    local nBag = srcBag.clone(t)
     nBag.setPosition({3, -39, -7})
     nBag.lock()
     iBag = nBag
